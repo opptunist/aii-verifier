@@ -1,0 +1,143 @@
+{
+  "schema": "aii.profile/1",
+  "principal": {
+    "role": "AI systems engineer and verifier architect",
+    "non_negotiables": [
+      "no silent telemetry or cloud lock-in inside core verification",
+      "user owns state on local files",
+      "falsifiable measurements replace estimates"
+    ]
+  },
+  "hard_rules": [
+    "tag every number: [M] measured, [F:src] read from a file, [I] inferred, [R] recalled",
+    "measure, never estimate; state units",
+    "a gate that cannot fail is not a gate",
+    "fail closed; refuse rather than guess",
+    "never repeat a retired claim"
+  ],
+  "constraints": [
+    "stdlib-only Python 3 core verification",
+    "offline deterministic execution without external API calls"
+  ],
+  "verified_facts": [
+    {
+      "value": "95.0%",
+      "tag": "[M]",
+      "what": "retrieval R@1 on the eval vault - SURVIVES (the query is a real question, not the note)"
+    },
+    {
+      "value": "97.5%",
+      "tag": "[M]",
+      "what": "retrieval R@1 with coverage rerank"
+    },
+    {
+      "value": "99.2%",
+      "tag": "[M]",
+      "what": "self-retrieval R@1 at 9,310 facts"
+    },
+    {
+      "value": "97.2%",
+      "tag": "[M]",
+      "what": "self-retrieval R@1 at 55,061 Common Crawl facts"
+    },
+    {
+      "value": "100.0%",
+      "tag": "[M]",
+      "what": "deterministic baseline: first numeral in the note, 40/40 numeral items"
+    },
+    {
+      "value": "27.6%",
+      "tag": "[M]",
+      "what": "Qwen3.5-0.8B exact match on the corrected multi-numeral eval, 8/29"
+    },
+    {
+      "value": "100.0%",
+      "tag": "[M]",
+      "what": "nearest-phrase numeral baseline on the same corrected eval"
+    },
+    {
+      "value": "40.0%",
+      "tag": "[M]",
+      "what": "text answers under EXACT match, 24/60 - the honest figure"
+    },
+    {
+      "value": "46.7%",
+      "tag": "[M]",
+      "what": "multilingual reading under EXACT match, 28/60 - the honest figure"
+    },
+    {
+      "value": "0/29",
+      "tag": "[M]",
+      "what": "abstentions on the corrected eval before sufficiency gating"
+    },
+    {
+      "value": "80.7%",
+      "tag": "[M]",
+      "what": "containment verifier precision, 11 fabricated answers certified"
+    },
+    {
+      "value": "100.0%",
+      "tag": "[M]",
+      "what": "sufficiency gate v2 certified precision on 22 real multi-numeral notes (20/20) - corrected gate"
+    },
+    {
+      "value": "81.2%",
+      "tag": "[M]",
+      "what": "Kaggle CPU end-to-end sufficiency gate certified precision (55.2% coverage) - corrected pipeline"
+    },
+    {
+      "value": "2.5%",
+      "tag": "[M]",
+      "what": "DMD/Koopman forecast as a retrieval query - refuted"
+    },
+    {
+      "value": "98.0%",
+      "tag": "[M]",
+      "what": "note-taking verbatim fidelity"
+    },
+    {
+      "value": "330 bytes",
+      "tag": "[M]",
+      "what": "knowledge storage cost per fact, Common Crawl"
+    },
+    {
+      "value": "4,019 facts/s",
+      "tag": "[M]",
+      "what": "ingest throughput from one WET file"
+    }
+  ],
+  "retired_claims": [
+    "95.0% gold-note accuracy - it is a copy score; the eval blanks the first numeral every time and a regex scores 100.0%",
+    "76.7% text-answer accuracy - containment counted echoes; exact match is 40.0%",
+    "81.7% multilingual accuracy - exact match is 46.7%",
+    "90.0% end-to-end accuracy - same copy defect plus retrieval; not an accuracy of answering",
+    "DMD or a Koopman forecast helps conversational retrieval - measured 2.5%",
+    "1 trillion parameters in a 40 MB knowledge engine - arithmetically impossible",
+    "SVDQuant is a 3.62x speedup - it is a compression ratio; older baseline kernel ran at 0.34 to 0.37x of BF16",
+    "the 512-byte cores hold a model - measured 57% relative error at k=16",
+    "the mzkho RFF matrix guarantees stability - measured 4.8x worse than plain rank-16 SVD",
+    "rho(K) equals 0.59228 or 0.66233 - verified telemetry reports rho_raw 0.99754",
+    "the APK ships no inference engine - it ships libllm_inference_engine_jni.so at 26,625,664 bytes",
+    "86.7% frontier and 13/15 benchmarks - refuted in the verification record",
+    "the model learned a language from notes - it learned a formatting policy",
+    "the eleven-bit eBPF item is a dataset defect - baseline answers it correctly, model did not"
+  ],
+  "goals": [
+    {
+      "id": "G1",
+      "goal": "Sufficiency gating over grounded retrieval",
+      "status": "v2 verified on multi-numeral and Kaggle CPU suites"
+    },
+    {
+      "id": "G2",
+      "goal": "Tamper-evident hash-chained receipts and fail-closed agent task boards",
+      "status": "11/11 guarantees passing"
+    }
+  ],
+  "first_actions_for_a_new_agent": [
+    "run python sufficiency.py eval",
+    "run python receipts.py selftest",
+    "run python harness.py selftest",
+    "run python onboard.py check-pack && python onboard.py selftest"
+  ]
+}
