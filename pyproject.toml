@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aii-verifier"
+version = "0.1.0"
+description = "Decide whether evidence can answer a question, before a model is allowed to speak."
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["rag", "verification", "abstention", "grounding", "sufficiency", "retrieval"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
+
+[project.urls]
+Documentation = "./README.md"
+
+[tool.setuptools]
+packages = ["aii_verifier"]
+
+[tool.setuptools.package-data]
+aii_verifier = ["py.typed"]
