@@ -12,9 +12,10 @@ By [Aswin V (@opptunist)](https://github.com/opptunist) · Apache-2.0 License ·
 
 Most RAG pipelines check whether a candidate answer appears as a substring inside the retrieved passage. When a passage contains multiple numbers or dates, containment accepts all of them — certifying wrong-slot guesses as "grounded". `aii-verifier` ships both an importable Python package (`pip install -e .`) and CLI verification tools:
 
-1. **`aii_verifier` Package (`aii_verifier/gate.py`, `tests/test_gate.py`):**
+1. **`aii_verifier` Package (`aii_verifier/gate.py`, `aii_verifier/tool_gate.py`, `tests/`):**
    - `judge(question, evidence, answer)` returns `CERTIFIED`, `ECHO`, `AMBIGUOUS`, or `ABSENT`.
-   - `25` unit tests (`tests/test_gate.py`) covering type inference, wrong-slot rejection, echo blocking, determinism, and benchmark regression floors.
+   - `verify_tool_call(question, tool, args)` and `verify_generic_spans(...)` return `ToolVerdict` (`CERTIFIED`, `WRONG_TOOL`, `UNGROUNDED`, `INVALID_ARGS`) to reject hallucinated dates, moduli, computed deltas, overflow counts, or natural-language fragments before tool execution.
+   - `38` unit tests (`tests/test_gate.py` + `tests/test_tool_gate.py`) covering type inference, wrong-slot rejection, echo blocking, tool-argument span grounding, determinism, and benchmark regression floors.
    - Measured on `data/benchmark.jsonl` (`22` items, `33` decoys, run via `python benchmark.py --require-floor 70`): **`76.2%` certified precision** (`16/21`), **`72.7%` coverage**, and **`84.8%` decoy rejection** (`28/33`), whereas industry-standard containment accepts `100%` of items.
 2. **Audit & Monthly Drift Monitor (`audit.py`, `monitor.py`):**
    - `audit.py` generates one-page refusal diagnostics showing exact rows containment wrongly certified alongside remaining gate failures.
@@ -35,13 +36,15 @@ pip install -e .
 ```
 
 ```python
-from aii_verifier import judge
+from aii_verifier import judge, verify_tool_call
 
 note = "Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%."
 q = "What percentage is the middle stock band?"
 
 judge(q, note, "40").status   # "CERTIFIED"
 judge(q, note, "30").status   # "AMBIGUOUS" (containment would certify this wrongly)
+
+verify_tool_call("percent change from 480 to 612", "finance", {"kind": "percent_change", "old_value": 480, "new_value": 132}).status  # "UNGROUNDED"
 ```
 
 ```bash
