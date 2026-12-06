@@ -26,6 +26,27 @@ Known limits, stated up front rather than discovered later:
 """
 
 from .gate import Verdict, judge, judge_many, required_type
+from .tool_gate import (
+    CERTIFIED as TOOL_CERTIFIED,
+    INVALID_ARGS,
+    UNGROUNDED,
+    WRONG_TOOL,
+    ToolVerdict,
+    verify_generic_spans,
+    verify_tool_call,
+)
 
-__all__ = ["Verdict", "judge", "judge_many", "required_type"]
-__version__ = "0.1.0"
+__all__ = [
+    "Verdict",
+    "judge",
+    "judge_many",
+    "required_type",
+    "ToolVerdict",
+    "TOOL_CERTIFIED",
+    "WRONG_TOOL",
+    "UNGROUNDED",
+    "INVALID_ARGS",
+    "verify_tool_call",
+    "verify_generic_spans",
+]
+__version__ = "0.2.0"
