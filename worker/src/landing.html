@@ -600,7 +600,7 @@
           <span class="repro-title">Repro — author's harness</span>
           <button class="copy-btn" id="copy-repro" type="button">Copy command</button>
         </div>
-<pre><code id="repro-cmd">PYTHONPATH=/opt/data/aii_bundle python3 -c "from aii_verifier.gate import judge; print(judge('What percentage is the middle stock band?', 'Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.', '30').to_dict())"</code></pre>
+<pre><code id="repro-cmd">pip install -e . && python3 -c "from aii_verifier.gate import judge; print(judge('What percentage is the middle stock band?', 'Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.', '30').to_dict())"</code></pre>
       </div>
     </div>
   </section>
