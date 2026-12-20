@@ -16,7 +16,7 @@ registerHooks({
 });
 const worker = (await import("./src/index.js")).default;
 
-const cases = JSON.parse(fs.readFileSync("/opt/data/workers/verifier_mcp/parity_cases.json", "utf8"));
+const cases = JSON.parse(fs.readFileSync(new URL("./parity_cases.json", import.meta.url), "utf8"));
 let pass = 0, fail = 0;
 const fails = [];
 const check = (name, cond, detail = "") => {
