@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<!--
+  TAG PLACEHOLDERS — inert, for later wiring. No tag scripts load on this page.
+    GA4:          G-XXXXXXXXXX
+    GTM:          GTM-XXXXXXX
+    Meta Pixel:   000000000000000
+    LinkedIn:     XXXXXXX
+  Replace a placeholder only when its tag is actually installed.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aii-verifier — deterministic grounding + tool-call gate for RAG and AI agents</title>
+<meta name="description" content="aii-verifier checks proposed answers against source passages and gates tool calls before they run. Fail-closed, zero LLM calls, under 1 ms. From $2.00 per 1,000 checks on Apify.">
+<meta name="theme-color" content="#070b14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b14'/%3E%3Cpath d='M18 33l9 9 19-22' fill='none' stroke='%236ee7b7' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#070b14;
+    --surface:#0e1526;
+    --surface-2:#121b30;
+    --border:rgba(148,163,184,.16);
+    --border-strong:rgba(148,163,184,.30);
+    --text:#e8eef8;
+    --muted:#94a3b8;
+    --dim:#64748b;
+    --mint:#6ee7b7;
+    --mint-dim:rgba(110,231,183,.10);
+    --mint-line:rgba(110,231,183,.38);
+    --blue:#7dd3fc;
+    --amber:#fbbf24;
+    --red:#f87171;
+    --radius:16px;
+    --max:1120px;
+    --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.6;
+    color:var(--text);
+    background:
+      radial-gradient(900px 520px at 10% -10%,rgba(110,231,183,.10),transparent 62%),
+      radial-gradient(820px 520px at 98% 2%,rgba(125,211,252,.08),transparent 62%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  img,svg{display:block;max-width:100%}
+  a{color:var(--mint);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:var(--mono)}
+  ::selection{background:rgba(110,231,183,.28);color:#fff}
+  a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+  .wrap{width:min(100% - 40px,var(--max));margin-inline:auto}
+  .skip{position:absolute;left:-9999px;top:0;background:var(--mint);color:#052e22;padding:10px 14px;border-radius:0 0 10px 0;font-weight:700;z-index:100}
+  .skip:focus{left:0}
+
+  /* ---------- header ---------- */
+  .site-header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(7,11,20,.74);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--border);
+  }
+  .header-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;height:64px}
+  .brand{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:750;font-size:16px;letter-spacing:-.01em}
+  .brand:hover{text-decoration:none}
+  .brand svg{width:24px;height:24px;color:var(--mint)}
+  .nav-links{display:flex;align-items:center;gap:26px}
+  .nav-links a{color:var(--muted);font-size:14px;font-weight:500}
+  .nav-links a:hover{color:var(--text);text-decoration:none}
+  .header-cta{display:flex;align-items:center;gap:10px}
+  .header-cta .ghost{color:var(--muted);font-size:14px;font-weight:600;padding:8px 10px}
+  .header-cta .ghost:hover{color:var(--text);text-decoration:none}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    background:linear-gradient(180deg,#8df0c8,#53d6a3);
+    color:#04281e;font-weight:750;font-size:15px;line-height:1;
+    padding:14px 20px;border-radius:12px;border:1px solid rgba(110,231,183,.55);
+    box-shadow:0 12px 32px rgba(110,231,183,.16);
+    transition:transform .15s ease,box-shadow .15s ease;
+    white-space:nowrap;
+  }
+  .btn:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 16px 38px rgba(110,231,183,.26)}
+  .btn svg{width:15px;height:15px}
+  .btn-sm{padding:10px 14px;font-size:13.5px;border-radius:10px}
+  .btn-ghost{
+    background:rgba(255,255,255,.03);color:var(--text);
+    border:1px solid var(--border-strong);box-shadow:none;
+  }
+  .btn-ghost:hover{border-color:var(--mint-line);box-shadow:none}
+
+  /* ---------- hero ---------- */
+  .hero{padding:76px 0 46px}
+  .hero-grid{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:52px;align-items:center}
+  .hero-grid>*{min-width:0}
+  .hero-copy,.hero-visual{min-width:0}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    margin:0;padding:7px 13px;border-radius:999px;
+    background:var(--mint-dim);border:1px solid var(--mint-line);
+    color:var(--mint);font-size:12px;font-weight:700;
+    letter-spacing:.09em;text-transform:uppercase;
+  }
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(110,231,183,.18);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .hero h1{
+    margin:16px 0 14px;
+    font-size:clamp(46px,7.6vw,84px);
+    line-height:.96;letter-spacing:-.045em;font-weight:820;
+    background:linear-gradient(100deg,#eef4ff 8%,#6ee7b7 58%,#7dd3fc 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .tagline{margin:0;font-size:clamp(19px,2.2vw,25px);line-height:1.32;font-weight:650;color:#dbe7f5;letter-spacing:-.015em;max-width:620px}
+  .lede{margin:16px 0 0;color:var(--muted);font-size:17px;max-width:560px}
+  .cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+  .hero-note{margin:18px 0 0;color:var(--dim);font-size:13.5px}
+  .hero-note strong{color:#cbd5e1;font-weight:650}
+  .hero-note a{color:var(--muted);text-decoration:underline;text-decoration-color:rgba(148,163,184,.45);text-underline-offset:3px}
+  .hero-note a:hover{color:var(--text)}
+
+  /* terminal */
+  .term{
+    background:#080d18;border:1px solid var(--border);border-radius:18px;
+    box-shadow:0 34px 90px rgba(0,0,0,.5),0 0 0 1px rgba(110,231,183,.05) inset;
+    overflow:hidden;
+  }
+  .term-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.02)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#243044}
+  .dot.r{background:#3b2530}.dot.y{background:#3a3320}.dot.g{background:#1f3a33}
+  .term-title{margin-left:8px;color:var(--dim);font-family:var(--mono);font-size:11.5px;letter-spacing:.04em}
+  .term-body{padding:20px 20px 18px;font-family:var(--mono);font-size:12.5px;line-height:1.8;color:#c7d2e3;overflow-x:auto;white-space:pre;margin:0}
+  .term-body .k{color:#64748b}
+  .term-body .g{color:var(--mint);font-weight:700}
+  .term-body .w{color:var(--amber);font-weight:700}
+  .term-body .b{color:var(--blue);font-weight:700}
+  .term-body .n{color:#475569}
+  .hero-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{
+    font-family:var(--mono);font-size:11.5px;color:var(--muted);
+    border:1px solid var(--border);border-radius:999px;padding:5px 11px;
+    background:rgba(255,255,255,.02);
+  }
+  .chip.mint{color:var(--mint);border-color:var(--mint-line);background:var(--mint-dim)}
+
+  /* stats */
+  .stats{
+    display:grid;grid-template-columns:repeat(4,1fr);
+    border:1px solid var(--border);border-radius:18px;overflow:hidden;
+    background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.008));
+  }
+  .stat{padding:22px 24px;border-left:1px solid var(--border)}
+  .stat:first-child{border-left:0}
+  .stat-num{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:-.02em;color:#f4f8ff;line-height:1.15}
+  .stat-label{margin-top:6px;color:var(--muted);font-size:12.5px;line-height:1.4}
+
+  /* ---------- sections ---------- */
+  section{scroll-margin-top:84px}
+  .section{padding:82px 0}
+  .section-head{max-width:780px;margin-bottom:38px}
+  .section-head h2{margin:14px 0 12px;font-size:clamp(29px,4vw,43px);line-height:1.08;letter-spacing:-.03em;font-weight:780;color:#f4f8ff}
+  .section-head p{margin:0;color:var(--muted);font-size:16.5px;max-width:680px}
+  .tag-mint{
+    display:inline-flex;margin:0;color:var(--mint);font-size:12px;font-weight:700;
+    letter-spacing:.12em;text-transform:uppercase;
+  }
+
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .step{
+    position:relative;padding:24px 22px 26px;border:1px solid var(--border);border-radius:var(--radius);
+    background:linear-gradient(180deg,var(--surface),rgba(14,21,38,.55));
+    transition:border-color .2s ease,transform .2s ease;
+  }
+  .step:hover{border-color:var(--mint-line);transform:translateY(-3px)}
+  .step-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .step-num{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--mint);letter-spacing:.12em}
+  .step-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:rgba(110,231,183,.08);border:1px solid rgba(110,231,183,.25);color:var(--mint)}
+  .step-icon svg{width:17px;height:17px}
+  .step h3{margin:0 0 8px;font-size:17.5px;line-height:1.25;letter-spacing:-.015em;color:#f1f5fb}
+  .step p{margin:0;color:var(--muted);font-size:14px;line-height:1.62}
+  .step code{font-size:12px;color:#cbd5e1;background:rgba(148,163,184,.12);padding:2px 5px;border-radius:5px}
+  .verdict-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:26px}
+  .verdict-line .label{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.1em;font-weight:650;margin-right:4px}
+  .pill{display:inline-flex;align-items:center;font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.05em;padding:5px 10px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
+  .pill-good{color:var(--mint);border-color:var(--mint-line);background:var(--mint-dim)}
+  .pill-amber{color:var(--amber);border-color:rgba(251,191,36,.38);background:rgba(251,191,36,.09)}
+  .pill-blue{color:var(--blue);border-color:rgba(125,211,252,.36);background:rgba(125,211,252,.08)}
+  .pill-red{color:#fca5a5;border-color:rgba(248,113,113,.38);background:rgba(248,113,113,.09)}
+  .pill-dim{color:var(--muted)}
+
+  /* example */
+  .example{background:linear-gradient(180deg,rgba(255,255,255,.018),transparent 70%)}
+  .passage{
+    margin:0;padding:22px 26px;border:1px solid var(--border);border-left:3px solid var(--mint);
+    border-radius:12px;background:var(--surface);color:#dbe7f5;font-size:18px;line-height:1.55;
+  }
+  .passage .who{display:block;margin-bottom:8px;color:var(--dim);font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+  .question-row{display:flex;flex-wrap:wrap;gap:10px 22px;margin:16px 0 26px;align-items:baseline}
+  .question-row .q-label{color:var(--dim);font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase}
+  .question-row .q-text{color:#e2e8f2;font-weight:600;font-size:16.5px}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .compare-card{padding:22px 24px;border-radius:14px;border:1px solid var(--border);background:var(--surface)}
+  .compare-card.good{border-color:rgba(110,231,183,.32);background:linear-gradient(180deg,rgba(110,231,183,.06),var(--surface))}
+  .compare-card.bad{border-color:rgba(251,191,36,.24);background:linear-gradient(180deg,rgba(251,191,36,.04),var(--surface))}
+  .compare-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .compare-name{font-size:14px;font-weight:700;color:#eef3fb}
+  .compare-card p{margin:0;color:var(--muted);font-size:14.5px}
+  .compare-card code{color:#e2e8f2;background:rgba(148,163,184,.12);padding:2px 6px;border-radius:5px;font-size:12.5px}
+
+  .repro{margin-top:22px;border:1px solid var(--border);border-radius:14px;background:#080d18;overflow:hidden}
+  .repro-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.02)}
+  .repro-title{color:var(--dim);font-family:var(--mono);font-size:11.5px;letter-spacing:.05em}
+  .copy-btn{
+    appearance:none;background:rgba(255,255,255,.05);color:#cbd5e1;border:1px solid var(--border-strong);
+    border-radius:8px;padding:6px 11px;font-family:var(--sans);font-size:12px;font-weight:650;cursor:pointer;
+    transition:border-color .15s ease,color .15s ease;
+  }
+  .copy-btn:hover{border-color:var(--mint-line);color:var(--mint)}
+  .repro pre{margin:0;padding:16px 18px;font-size:12px;line-height:1.7;color:#b6c4d8;white-space:pre-wrap;word-break:break-word}
+
+  /* benchmark */
+  .bench-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:18px;align-items:stretch}
+  .bench-card{
+    border:1px solid var(--border);border-radius:18px;background:var(--surface);
+    padding:8px 26px;display:flex;flex-direction:column;justify-content:center;
+  }
+  .bench-row{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:16px 0;border-bottom:1px solid var(--border)}
+  .bench-row:last-child{border-bottom:0}
+  .bench-row span{color:var(--muted);font-size:14px}
+  .bench-row strong{color:#eef3fb;font-size:14.5px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .bench-row strong.good{color:var(--mint)}
+  .bench-row strong.bad{color:#fca5a5}
+  .negative-card{
+    position:relative;border:1px solid rgba(251,191,36,.34);border-radius:18px;padding:26px 26px 28px;
+    background:
+      radial-gradient(420px 240px at 100% 0%,rgba(248,113,113,.10),transparent 70%),
+      linear-gradient(165deg,rgba(251,191,36,.09),rgba(14,21,38,.6));
+    display:flex;flex-direction:column;justify-content:center;
+  }
+  .negative-card .tag-warn{
+    align-self:flex-start;display:inline-flex;padding:5px 10px;border-radius:999px;
+    background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4);
+    color:var(--amber);font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;
+  }
+  .negative-card h3{margin:16px 0 10px;font-size:clamp(22px,2.6vw,28px);line-height:1.15;letter-spacing:-.02em;color:#fff7e6}
+  .negative-card p{margin:0 0 10px;color:#cbd5e1;font-size:14.5px}
+  .negative-card p strong{color:#fff}
+  .negative-card .never{margin:6px 0 0;color:#fde68a;font-weight:750;font-size:15.5px;letter-spacing:-.01em}
+  .bench-note{margin:16px 0 0;color:var(--dim);font-size:12.5px}
+
+  /* pricing */
+  .pricing{background:linear-gradient(180deg,transparent,rgba(110,231,183,.035) 45%,transparent)}
+  .pricing-card{
+    display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);
+    border:1px solid var(--border);border-radius:22px;overflow:hidden;
+    background:var(--surface);box-shadow:0 30px 80px rgba(0,0,0,.35);
+  }
+  .price-pane{
+    padding:34px 32px 32px;border-right:1px solid var(--border);
+    background:
+      radial-gradient(420px 280px at 0% 0%,rgba(110,231,183,.13),transparent 68%),
+      linear-gradient(180deg,rgba(255,255,255,.025),transparent);
+  }
+  .price-tag{display:inline-flex;align-items:center;gap:8px;color:var(--mint);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+  .price-big{display:flex;align-items:baseline;gap:10px;margin-top:18px}
+  .price-big .amount{font-family:var(--mono);font-size:clamp(40px,4.6vw,54px);font-weight:700;letter-spacing:-.04em;color:#f6faff;line-height:1}
+  .price-big .per{color:var(--muted);font-size:15px;font-weight:600}
+  .price-from{margin:8px 0 0;color:var(--dim);font-size:13px}
+  .price-desc{margin:22px 0 0;color:var(--muted);font-size:14.5px;line-height:1.6}
+  .price-pane .btn{margin-top:24px;width:100%}
+  .price-pane .fine{margin:12px 0 0;color:var(--dim);font-size:12px;text-align:center}
+  .price-list{padding:28px 32px;display:flex;flex-direction:column;justify-content:center}
+  .price-list h3{margin:0 0 4px;font-size:15px;font-weight:700;color:#eef3fb;letter-spacing:-.01em}
+  .price-list .sub{margin:0 0 12px;color:var(--dim);font-size:12.5px}
+  .price-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--border)}
+  .price-row:last-of-type{border-bottom:0}
+  .price-row .name{color:var(--muted);font-size:14px}
+  .price-row .val{font-family:var(--mono);font-size:13.5px;color:#eef3fb;font-weight:600;white-space:nowrap}
+  .price-row .val em{font-style:normal;color:var(--dim);font-size:12px;font-weight:500}
+  .price-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .price-foot a{font-size:12.5px;color:var(--muted);text-decoration:underline;text-decoration-color:rgba(148,163,184,.4);text-underline-offset:3px}
+  .price-foot a:hover{color:var(--text)}
+
+  /* faq */
+  .faq-wrap{max-width:860px}
+  details{border-bottom:1px solid var(--border)}
+  details:first-of-type{border-top:1px solid var(--border)}
+  summary{
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    list-style:none;cursor:pointer;padding:19px 8px 19px 2px;
+    font-size:16.5px;font-weight:650;color:#eef3fb;letter-spacing:-.01em;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";flex:none;color:var(--mint);font-family:var(--mono);font-size:20px;font-weight:400;line-height:1;transition:transform .18s ease}
+  details[open] summary::after{transform:rotate(45deg)}
+  summary:hover{color:#fff}
+  .faq-body{padding:0 26px 20px 2px;color:var(--muted);font-size:14.5px;line-height:1.68}
+  .faq-body p{margin:0 0 10px}
+  .faq-body p:last-child{margin-bottom:0}
+  .faq-body code{font-size:12.5px;color:#dbe7f5;background:rgba(148,163,184,.12);padding:2px 6px;border-radius:5px}
+  .faq-body strong{color:#e2e8f2}
+
+  /* footer */
+  .site-footer{border-top:1px solid var(--border);padding:44px 0 26px;background:rgba(8,13,24,.55)}
+  .footer-grid{display:flex;align-items:flex-start;justify-content:space-between;gap:32px;flex-wrap:wrap}
+  .footer-grid p{margin:10px 0 0;color:var(--dim);font-size:13.5px;max-width:380px}
+  .footer-links{display:flex;flex-wrap:wrap;gap:22px;padding-top:4px}
+  .footer-links a{color:var(--muted);font-size:14px}
+  .footer-links a:hover{color:var(--text)}
+  .footer-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:30px;padding-top:18px;border-top:1px solid var(--border);color:var(--dim);font-size:12.5px}
+
+  /* reveal */
+  .js .reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
+  .js .reveal.in{opacity:1;transform:none}
+
+  /* responsive */
+  @media (max-width:980px){
+    .hero{padding:56px 0 40px}
+    .hero-grid{grid-template-columns:minmax(0,1fr);gap:38px}
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .bench-grid{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat:nth-child(3){border-left:0}
+    .stat:nth-child(n+3){border-top:1px solid var(--border)}
+    .pricing-card{grid-template-columns:1fr}
+    .price-pane{border-right:0;border-bottom:1px solid var(--border)}
+    .nav-links{display:none}
+  }
+  @media (max-width:680px){
+    .wrap{width:min(100% - 32px,var(--max))}
+    .section{padding:60px 0}
+    .hero h1{font-size:clamp(42px,13vw,62px)}
+    .compare{grid-template-columns:1fr}
+    .steps{grid-template-columns:1fr}
+    .term-body{font-size:11px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .passage{font-size:16px;padding:18px 20px}
+    .bench-card{padding:6px 18px}
+    .bench-row{flex-direction:column;gap:4px}
+    .bench-row strong{text-align:left}
+    .header-cta .ghost{display:none}
+    .price-pane,.price-list{padding:26px 22px}
+    .stat{padding:18px 18px}
+    .stat-num{font-size:22px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+    .js .reveal{opacity:1;transform:none}
+  }
+  .mcp-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .mcp-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;min-width:0;overflow:hidden}
+  .mcp-card h3{margin:0 0 10px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;color:var(--mint)}
+  .mcp-pre{margin:0;padding:14px 16px;background:#050912;border:1px solid var(--border);border-radius:10px;font-size:12.5px;line-height:1.65;color:#c7d2e3;white-space:pre;overflow-x:auto;max-width:100%}
+  .mcp-tools{margin:16px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+  .mcp-tools li{color:var(--muted);font-size:14px;line-height:1.6}
+  .mcp-tools code{font-size:12.5px;color:#dbe7f5;background:rgba(148,163,184,.12);padding:2px 6px;border-radius:5px}
+  .mcp-note{margin:16px 0 0;color:var(--dim);font-size:13.5px}
+  @media(max-width:960px){.mcp-grid{grid-template-columns:1fr}.mcp-tools{grid-template-columns:1fr}}@media(max-width:760px){.mcp-pre{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="aii-verifier, back to top">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 2.5l11 4.2v8.4c0 6.7-4.4 12.2-11 14.4C9.4 27.3 5 21.8 5 15.1V6.7L16 2.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M10.6 15.8l3.7 3.7 7.1-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>aii-verifier</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#how">How it works</a>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="header-cta">
+      <a class="ghost" href="https://github.com/opptunist" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="btn btn-sm" href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">Try on Apify</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Free anonymous MCP endpoint live · $2 / 1,000 checks on Apify</p>
+        <h1>aii-verifier</h1>
+        <p class="tagline">Deterministic grounding + tool-call gate for RAG and AI agents.</p>
+        <p class="lede">Check proposed answers against their source and gate tool calls before they run. Fail-closed, zero LLM calls, under 1&nbsp;ms.</p>
+        <div class="cta-row">
+          <a class="btn" href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">
+            View on Apify
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12L12 4M12 4H5.5M12 4v6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="#free-mcp">Try the free MCP endpoint</a>
+          <a class="btn btn-ghost" href="#how">How the gate works</a>
+        </div>
+        <p class="hero-note">Pay-per-event from <strong>$2.00 per 1,000 checks</strong>. <a href="https://github.com/opptunist" target="_blank" rel="noopener noreferrer">Code on GitHub</a> · <a href="https://opptunist.github.io/opptunist/" target="_blank" rel="noopener noreferrer">Portfolio</a></p>
+      </div>
+
+      <div class="hero-visual">
+        <div class="term" role="img" aria-label="Example gate output: naive substring containment returns PASS, the gate returns AMBIGUOUS with better value 40">
+          <div class="term-bar" aria-hidden="true">
+            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <span class="term-title">gate.judge — example</span>
+          </div>
+<pre class="term-body"><span class="n">$</span> gate.judge(question, passage, model_answer)
+
+<span class="k">PASSAGE </span> "Low stocks are the bottom 30%, medium
+          are the middle 40%, and high are the top 30%."
+<span class="k">QUESTION</span> "What percentage is the middle stock band?"
+<span class="k">MODEL   </span> "30"
+
+<span class="k">NAIVE SUBSTRING</span>  <span class="g">PASS</span>
+<span class="k">GATE           </span>  <span class="w">AMBIGUOUS</span>  better: <span class="b">"40"</span></pre>
+        </div>
+        <div class="hero-chips" aria-label="Supported interfaces">
+          <span class="chip mint">fail-closed</span>
+          <span class="chip">MCP</span>
+          <span class="chip">REST</span>
+          <span class="chip">batch</span>
+          <span class="chip">no LLM calls</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap reveal">
+    <div class="stats" role="list" aria-label="Key numbers">
+      <div class="stat" role="listitem">
+        <div class="stat-num">&lt;1 ms</div>
+        <div class="stat-label">verdict latency</div>
+      </div>
+      <div class="stat" role="listitem">
+        <div class="stat-num">0</div>
+        <div class="stat-label">LLM calls per check</div>
+      </div>
+      <div class="stat" role="listitem">
+        <div class="stat-num">28/33</div>
+        <div class="stat-label">wrong decoys rejected (84.8%)</div>
+      </div>
+      <div class="stat" role="listitem">
+        <div class="stat-num">$2.00</div>
+        <div class="stat-label">from, per 1,000 item or tool checks</div>
+      </div>
+    </div>
+  </div>
+
+  <section class="section" id="free-mcp">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">Try it now · no key, no signup</span>
+        <h2>One URL. Four tools. Anonymous remote MCP.</h2>
+        <p>Point any MCP client at <code>https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp</code>. Free tier: 30 calls/min per IP, 3,000 calls/day globally. No account, no API key, no LLM calls.</p>
+      </div>
+      <div class="mcp-grid">
+        <article class="mcp-card reveal">
+          <h3>Claude Code</h3>
+          <pre class="mcp-pre">claude mcp add --transport http aii-verifier \
+  https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp</pre>
+        </article>
+        <article class="mcp-card reveal">
+          <h3>Cursor · Claude Desktop · Codex</h3>
+          <pre class="mcp-pre">{
+  "mcpServers": {
+    "aii-verifier": {
+      "type": "http",
+      "url": "https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp"
+    }
+  }
+}</pre>
+        </article>
+      </div>
+      <ul class="mcp-tools reveal">
+        <li><code>verify_rag_answer</code> — CERTIFIED / AMBIGUOUS (with a better value) / ECHO / ABSENT, plus a SHA-256 receipt</li>
+        <li><code>verify_tool_call_gate</code> — WRONG_TOOL / UNGROUNDED / INVALID_ARGS / CERTIFIED before the tool runs</li>
+        <li><code>audit_rag_batch</code> — up to 50 RAG + tool items per call, chained receipts</li>
+        <li><code>verify_receipt_chain</code> — independently verify a chain of receipts</li>
+      </ul>
+      <p class="mcp-note reveal">Need volume? The Apify actor runs the same gate at <strong>$2.00 per 1,000 checks</strong> — <a href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">apify.com/opptunist/aii-verifier-apify-actor</a>. Machine-readable: <a href="/llms.txt">/llms.txt</a> · <a href="/privacy">privacy</a></p>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">How it works</span>
+        <h2>Four steps. No model in the loop.</h2>
+        <p>aii-verifier sits between the model and whatever it proposes — an answer or a tool call — and decides in under a millisecond.</p>
+      </div>
+
+      <div class="steps">
+        <article class="step reveal">
+          <div class="step-top">
+            <span class="step-num">01</span>
+            <span class="step-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><path d="M4 5h12M4 10h8M4 15h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+          <h3>Model proposes</h3>
+          <p>The model returns an answer grounded in retrieved passages, or proposes a tool call with arguments.</p>
+        </article>
+
+        <article class="step reveal">
+          <div class="step-top">
+            <span class="step-num">02</span>
+            <span class="step-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="5.2" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l3.4 3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+          <h3>Gate checks</h3>
+          <p>Grounding is checked against the source passage; tool arguments are checked before anything executes. Fail-closed, zero LLM calls, under 1&nbsp;ms.</p>
+        </article>
+
+        <article class="step reveal">
+          <div class="step-top">
+            <span class="step-num">03</span>
+            <span class="step-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.6 3.6L16 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+          <h3>Allow or reject with a code</h3>
+          <p>Grounding returns <code>CERTIFIED</code>, <code>AMBIGUOUS</code> (with a better value), <code>ECHO</code>, or <code>ABSENT</code>. Tool calls are allowed or rejected with a code.</p>
+        </article>
+
+        <article class="step reveal">
+          <div class="step-top">
+            <span class="step-num">04</span>
+            <span class="step-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><path d="M15.5 8.5A6 6 0 105 6.2M5 3v3.4h3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+          <h3>Retry or escalate</h3>
+          <p>A rejected answer goes back to the model with its code and better value for a retry. If it still fails, the case escalates to the exception queue.</p>
+        </article>
+      </div>
+
+      <div class="verdict-line reveal" aria-label="Grounding verdict vocabulary">
+        <span class="label">Verdicts</span>
+        <span class="pill pill-good">CERTIFIED</span>
+        <span class="pill pill-amber">AMBIGUOUS · with better</span>
+        <span class="pill pill-blue">ECHO</span>
+        <span class="pill pill-red">ABSENT</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section example" id="example">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">The reproducible failure case</span>
+        <h2>Substring containment says PASS. The gate says AMBIGUOUS.</h2>
+        <p>Containment checks whether the answer text appears in the passage. It never checks whether the passage answers the question.</p>
+      </div>
+
+      <div class="reveal">
+        <blockquote class="passage">
+          <span class="who">Passage</span>
+          “Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.”
+        </blockquote>
+        <div class="question-row">
+          <span class="q-label">Question</span>
+          <span class="q-text">What percentage is the middle stock band?</span>
+        </div>
+      </div>
+
+      <div class="compare">
+        <article class="compare-card bad reveal">
+          <div class="compare-head">
+            <span class="compare-name">Naive substring containment</span>
+            <span class="pill pill-amber">PASS</span>
+          </div>
+          <p><code>"30"</code> appears in the passage, so containment certifies the answer — even though the question asks about the middle band.</p>
+        </article>
+        <article class="compare-card good reveal">
+          <div class="compare-head">
+            <span class="compare-name">aii-verifier gate</span>
+            <span class="pill pill-amber">AMBIGUOUS</span>
+          </div>
+          <p>Slot-aware check: <code>"30"</code> is in the passage, but not as the answer to <em>middle</em>. Returns <code>AMBIGUOUS</code> with the better value <code>"40"</code>.</p>
+        </article>
+      </div>
+
+      <div class="repro reveal">
+        <div class="repro-head">
+          <span class="repro-title">Repro — author's harness</span>
+          <button class="copy-btn" id="copy-repro" type="button">Copy command</button>
+        </div>
+<pre><code id="repro-cmd">PYTHONPATH=/opt/data/aii_bundle python3 -c "from aii_verifier.gate import judge; print(judge('What percentage is the middle stock band?', 'Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.', '30').to_dict())"</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="benchmark">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">Public benchmark</span>
+        <h2>Numbers, and the negative that ships with them.</h2>
+        <p>Author's harness, replication invited. Every figure below comes from the actor README.</p>
+      </div>
+
+      <div class="bench-grid">
+        <div class="bench-card reveal" role="table" aria-label="Public benchmark results">
+          <div class="bench-row" role="row">
+            <span role="cell">Dataset</span>
+            <strong role="cell">22 items / 33 decoys</strong>
+          </div>
+          <div class="bench-row" role="row">
+            <span role="cell">Naive substring containment</span>
+            <strong class="bad" role="cell">certifies 100% of wrong decoys</strong>
+          </div>
+          <div class="bench-row" role="row">
+            <span role="cell">aii-verifier</span>
+            <strong class="good" role="cell">rejects 28/33 wrong decoys (84.8%)</strong>
+          </div>
+          <div class="bench-row" role="row">
+            <span role="cell">Certified precision</span>
+            <strong role="cell">76.2% (72.7% coverage)</strong>
+          </div>
+          <div class="bench-row" role="row">
+            <span role="cell">Isolated multi-numeral sets</span>
+            <strong class="good" role="cell">100% (20/20)</strong>
+          </div>
+        </div>
+
+        <aside class="negative-card reveal" aria-label="The negative result">
+          <span class="tag-warn">The negative</span>
+          <h3>On Spider: lifted 0 of 275.</h3>
+          <p>On Spider, the gate lifted <strong>0 of 275</strong> and false-flagged <strong>92 correct answers</strong>.</p>
+          <p class="never">It is a safety gate, never an accuracy lift.</p>
+        </aside>
+      </div>
+      <p class="bench-note reveal">Source: aii-verifier actor README. The negative result is always published with the benchmark.</p>
+    </div>
+  </section>
+
+  <section class="section pricing" id="pricing">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">Pricing</span>
+        <h2>From $2.00 per 1,000 checks.</h2>
+        <p>Pay-per-event on Apify. Run it over MCP, REST, or batch — you pay for the events that fire.</p>
+      </div>
+
+      <div class="pricing-card reveal">
+        <div class="price-pane">
+          <span class="price-tag">Pay-per-event · Apify</span>
+          <div class="price-big">
+            <span class="amount">$2.00</span>
+            <span class="per">/ 1,000 checks</span>
+          </div>
+          <p class="price-from">from — $0.002 per item or tool verification</p>
+          <p class="price-desc">Item and tool checks are billed per verification. Actor start and receipt audits are billed as separate events.</p>
+          <a class="btn" href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">
+            View the actor on Apify
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12L12 4M12 4H5.5M12 4v6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <p class="fine">Live: apify.com/opptunist/aii-verifier-apify-actor</p>
+        </div>
+
+        <div class="price-list">
+          <h3>Per-event breakdown</h3>
+          <p class="sub">Actor: aii-verifier-apify-actor</p>
+          <div class="price-row">
+            <span class="name">Actor start</span>
+            <span class="val">$0.0005</span>
+          </div>
+          <div class="price-row">
+            <span class="name">Item verified</span>
+            <span class="val">$0.002 <em>each · $2.00 / 1,000</em></span>
+          </div>
+          <div class="price-row">
+            <span class="name">Tool verified</span>
+            <span class="val">$0.002 <em>each · $2.00 / 1,000</em></span>
+          </div>
+          <div class="price-row">
+            <span class="name">Receipt audited</span>
+            <span class="val">$0.005 <em>each</em></span>
+          </div>
+          <div class="price-foot">
+            <span class="chip mint">MCP</span>
+            <span class="chip">REST</span>
+            <span class="chip">batch</span>
+            <span class="chip">fail-closed</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="tag-mint">FAQ</span>
+        <h2>Straight answers, including the limits.</h2>
+      </div>
+
+      <div class="faq-wrap reveal">
+        <details open>
+          <summary>Does aii-verifier improve model accuracy?</summary>
+          <div class="faq-body">
+            <p><strong>No.</strong> On Spider, the gate lifted 0 of 275 and false-flagged 92 correct answers. It is a safety gate, never an accuracy lift.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>What does it actually do?</summary>
+          <div class="faq-body">
+            <p>It is a deterministic grounding and tool-call gate for RAG and AI agents. Proposed answers are checked against their source passages, and proposed tool calls are allowed or rejected with a code before they execute.</p>
+            <p>It is fail-closed, makes zero LLM calls, and returns a verdict in under 1&nbsp;ms.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>What verdicts does the grounding gate return?</summary>
+          <div class="faq-body">
+            <p><code>CERTIFIED</code>, <code>AMBIGUOUS</code> (with a better value), <code>ECHO</code>, and <code>ABSENT</code>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>What does the public benchmark show?</summary>
+          <div class="faq-body">
+            <p>On the author's harness (replication invited): 22 items / 33 decoys. Naive containment certifies 100% of wrong decoys; aii-verifier rejects 28/33 (84.8%) at 76.2% certified precision (72.7% coverage), and scores 100% (20/20) on isolated multi-numeral sets.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>How is it priced?</summary>
+          <div class="faq-body">
+            <p>Pay-per-event on Apify: $0.0005 actor start, $0.002 item-verified, $0.002 tool-verified, $0.005 receipt-audited. That works out from <strong>$2.00 per 1,000 checks</strong>.</p>
+            <p><a href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">See the actor on Apify</a>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>How do I integrate it?</summary>
+          <div class="faq-body">
+            <p>Through MCP, REST, or batch. The live actor is at <a href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">apify.com/opptunist/aii-verifier-apify-actor</a>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>Where is the code?</summary>
+          <div class="faq-body">
+            <p>GitHub: <a href="https://github.com/opptunist" target="_blank" rel="noopener noreferrer">github.com/opptunist</a> — aii-verifier, aii-tools-lab, aii-w4-swap, aii-local-search, aii-fts5-memory, aii-verifier-apify-actor.</p>
+            <p>Portfolio: <a href="https://opptunist.github.io/opptunist/" target="_blank" rel="noopener noreferrer">opptunist.github.io/opptunist/</a>.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <a class="brand" href="#top" aria-label="Back to top">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 2.5l11 4.2v8.4c0 6.7-4.4 12.2-11 14.4C9.4 27.3 5 21.8 5 15.1V6.7L16 2.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M10.6 15.8l3.7 3.7 7.1-8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>aii-verifier</span>
+      </a>
+      <p>Deterministic grounding + tool-call gate for RAG and AI agents.</p>
+    </div>
+    <div class="footer-links">
+      <a href="https://apify.com/opptunist/aii-verifier-apify-actor" target="_blank" rel="noopener noreferrer">Apify actor</a>
+      <a href="https://github.com/opptunist" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://opptunist.github.io/opptunist/" target="_blank" rel="noopener noreferrer">Portfolio</a>
+    </div>
+  </div>
+  <div class="wrap footer-bottom">
+    <span>Built by Aswin V (@opptunist), Chennai.</span>
+    <span>Self-contained page — no external requests, no tracking scripts.</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  document.documentElement.classList.add('js');
+
+  var copyBtn = document.getElementById('copy-repro');
+  var cmd = document.getElementById('repro-cmd');
+  if (copyBtn && cmd) {
+    var reset = function () {
+      copyBtn.textContent = 'Copy command';
+    };
+    var selectCmd = function () {
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(cmd);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (e) {}
+    };
+    copyBtn.addEventListener('click', function () {
+      var text = cmd.textContent.trim();
+      var done = function () {
+        copyBtn.textContent = 'Copied';
+        window.setTimeout(reset, 1600);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else {
+        fallback(text, done);
+      }
+    });
+    var fallback = function (text, done) {
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {
+        ok = false;
+      }
+      if (ok) { done(); return; }
+      selectCmd();
+      copyBtn.textContent = 'Press Ctrl+C';
+      window.setTimeout(reset, 2600);
+    };
+  }
+
+  var items = document.querySelectorAll('.reveal');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!('IntersectionObserver' in window) || reduce) {
+    for (var i = 0; i < items.length; i++) { items[i].classList.add('in'); }
+    return;
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  items.forEach(function (el) { io.observe(el); });
+})();
+</script>
+</body>
+</html>

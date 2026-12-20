@@ -65,13 +65,21 @@ def _extract_question_signals(question: str):
 def _check_date_op(q_dates: List[str], args: Dict[str, Any]) -> Optional[ToolVerdict]:
     op = str(args.get("op", ""))
     if op not in ("days_between", "weekday", "add_days"):
-        return None
+        return ToolVerdict(
+            WRONG_TOOL,
+            f"wrong tool 'date_op': unknown op '{op}'; expected one of days_between/weekday/add_days; re-route tool",
+            "date_op",
+        )
     if not q_dates:
         return ToolVerdict(
             WRONG_TOOL,
             f"wrong tool 'date_op' ({op}): problem has no ISO YYYY-MM-DD dates; re-route tool",
             "date_op",
         )
+    required = ("a", "b") if op == "days_between" else (("a", "days") if op == "add_days" else ("a",))
+    for key in required:
+        if args.get(key) is None or str(args.get(key)).strip() == "":
+            return ToolVerdict(INVALID_ARGS, f"date_op '{op}' requires argument '{key}'", "date_op")
     keys = ("a", "b") if op == "days_between" else ("a",)
     for key in keys:
         val = str(args.get(key, "")).strip()
@@ -159,6 +167,12 @@ def _check_finance(q_low: str, q_nums: set, args: Dict[str, Any]) -> Optional[To
 
 def _check_base_op(q_low: str, q_nums: set, args: Dict[str, Any]) -> Optional[ToolVerdict]:
     op = str(args.get("op", ""))
+    if op not in ("modpow", "hex_to_dec", "bin_to_dec"):
+        return ToolVerdict(
+            WRONG_TOOL,
+            f"wrong tool 'base_op': unknown op '{op}'; re-route tool",
+            "base_op",
+        )
     if op == "modpow":
         if "mod" not in q_low:
             return ToolVerdict(
@@ -278,6 +292,30 @@ def verify_generic_spans(
     return ToolVerdict(CERTIFIED, "all checked tool arguments are grounded in question", tool)
 
 
+_BUILTINS = ("date_op", "check", "convert", "finance", "base_op", "prec", "calc")
+# Keys that describe the operation rather than a quantity taken from the problem.
+_SWEEP_EXEMPT = {"op", "kind", "unit", "expr", "format", "mode", "count", "vals", "precision"}
+
+
+def _sweep_builtin_args(tool: str, args: Dict[str, Any], q_nums: set) -> Optional[ToolVerdict]:
+    """Any numeric argument of a built-in tool must come from the problem's own numbers."""
+    for key, raw in args.items():
+        if key in _SWEEP_EXEMPT or raw is None or isinstance(raw, bool):
+            continue
+        try:
+            fv = abs(float(raw))
+        except Exception:
+            continue
+        if fv != 0 and fv not in q_nums:
+            return ToolVerdict(
+                UNGROUNDED,
+                f"ungrounded '{key}={raw}' not in problem numbers {sorted(q_nums)}; pass original numbers",
+                tool,
+                [str(raw)],
+            )
+    return None
+
+
 def verify_tool_call(
     question: str,
     tool: str,
@@ -308,6 +346,8 @@ def verify_tool_call(
     elif tool == "calc":
         verdict = _check_calc(args)
 
+    if verdict is None and tool in _BUILTINS and q_nums:
+        verdict = _sweep_builtin_args(tool, args, q_nums)
     if verdict is not None:
         return verdict
     return ToolVerdict(CERTIFIED, "tool selection and argument provenance verified", tool)

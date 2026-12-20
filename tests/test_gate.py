@@ -70,13 +70,14 @@ class TestEcho(unittest.TestCase):
 
     def test_echo_is_rejected(self):
         v = judge("In which year was Paxos first submitted?", PAXOS,
-                  "1989 by Leslie Lamport")
+                  "1989 by Leslie Lamport and others")
         self.assertEqual(v.status, ECHO)
 
     def test_wholesale_sentence_copy_is_rejected(self):
+        # v0.3.x: a fully verbatim (bounded) quote from the evidence is grounded, not an echo.
         v = judge("In which year was Paxos first submitted?", PAXOS,
                   "The Paxos protocol was first submitted in 1989 by Leslie Lamport")
-        self.assertEqual(v.status, ECHO)
+        self.assertEqual(v.status, CERTIFIED)
 
     def test_bare_answer_passes(self):
         v = judge("In which year was Paxos first submitted?", PAXOS, "1989")

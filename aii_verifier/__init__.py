@@ -26,6 +26,8 @@ Known limits, stated up front rather than discovered later:
 """
 
 from .gate import Verdict, judge, judge_many, required_type
+from .knowledge_fts5 import KnowledgeGrounder, crag_relevance_score, extract_relevant_excerpt
+from .persistent_memory import PersistentMemoryStore
 from .tool_gate import (
     CERTIFIED as TOOL_CERTIFIED,
     INVALID_ARGS,
@@ -41,6 +43,10 @@ __all__ = [
     "judge",
     "judge_many",
     "required_type",
+    "KnowledgeGrounder",
+    "PersistentMemoryStore",
+    "crag_relevance_score",
+    "extract_relevant_excerpt",
     "ToolVerdict",
     "TOOL_CERTIFIED",
     "WRONG_TOOL",

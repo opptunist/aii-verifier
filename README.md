@@ -1,59 +1,142 @@
 # aii-verifier
 
-**Installable Zero-Dependency RAG Sufficiency Gate, Refusal Audit/Drift Suite, SHA-256 Hash-Chained Receipts, and Fail-Closed Agent Governance Harness.**
+**A deterministic gate for LLM claims and tool calls — zero LLM calls, sub-millisecond verdicts, SHA-256 receipt chains.**
 
-By [Aswin V (@opptunist)](https://github.com/opptunist) · Apache-2.0 License · Pure Python 3 Standard Library (`dependencies = []`)
+By [Aswin V (@opptunist)](https://github.com/opptunist) · Apache-2.0 · pure Python 3 standard library + a Cloudflare Worker
+
+Two surfaces, same logic:
+
+1. **Python package** (`aii_verifier/`, zero dependencies) — `judge()`, `verify_tool_call()`, receipts, audit/drift tools.
+2. **Remote MCP server** (Cloudflare Worker, streamable HTTP) — the same gate exposed as 4 MCP tools.
 
 ---
 
-## Why This Exists
+## Why this exists
 
 > *"Grounding is not sufficiency. A verifier that cannot fail is not a verifier."*
 
-Most RAG pipelines check whether a candidate answer appears as a substring inside the retrieved passage. When a passage contains multiple numbers or dates, containment accepts all of them — certifying wrong-slot guesses as "grounded". `aii-verifier` ships both an importable Python package (`pip install -e .`) and CLI verification tools:
+Most RAG checks ask whether the answer appears as a substring of the retrieved passage. When a passage
+contains several numbers, containment certifies all of them — including the wrong slot:
 
-1. **`aii_verifier` Package (`aii_verifier/gate.py`, `aii_verifier/tool_gate.py`, `tests/`):**
-   - `judge(question, evidence, answer)` returns `CERTIFIED`, `ECHO`, `AMBIGUOUS`, or `ABSENT`.
-   - `verify_tool_call(question, tool, args)` and `verify_generic_spans(...)` return `ToolVerdict` (`CERTIFIED`, `WRONG_TOOL`, `UNGROUNDED`, `INVALID_ARGS`) to reject hallucinated dates, moduli, computed deltas, overflow counts, or natural-language fragments before tool execution.
-   - `38` unit tests (`tests/test_gate.py` + `tests/test_tool_gate.py`) covering type inference, wrong-slot rejection, echo blocking, tool-argument span grounding, determinism, and benchmark regression floors.
-   - Measured on `data/benchmark.jsonl` (`22` items, `33` decoys, run via `python benchmark.py --require-floor 70`): **`76.2%` certified precision** (`16/21`), **`72.7%` coverage**, and **`84.8%` decoy rejection** (`28/33`), whereas industry-standard containment accepts `100%` of items.
-2. **Audit & Monthly Drift Monitor (`audit.py`, `monitor.py`):**
-   - `audit.py` generates one-page refusal diagnostics showing exact rows containment wrongly certified alongside remaining gate failures.
-   - `monitor.py` compares current JSONL runs against timestamped snapshots and exits non-zero in CI when precision regresses past `--max-precision-drop`.
-3. **Standalone Pipeline Verifier & Agent Governance (`sufficiency.py`, `receipts.py`, `harness.py`, `onboard.py`):**
-   - `sufficiency.py`: bounded-span + head-noun attachment CLI verifier (`100.0%` precision on synthetic failure cases; reached `100.0%` (`20/20`) on `22` real multi-numeral notes and `81.2%` E2E precision on a `29`-item Kaggle CPU run).
-   - `receipts.py`: append-only SHA-256 hash-chained JSONL logs detecting field tampering, deletions, and reordering (`3/3` attacks detected).
-   - `harness.py`: event-sourced task board enforcing exit-`0` acceptance gates, write-scope conflict checks, and retry budgets (`11/11` guarantees).
-   - `onboard.py`: mechanical provenance (`[M]`, `[F:src]`, `[I]`, `[R]`) and retired-claim linter.
+```
+Q: What percentage is the middle stock band?
+E: Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.
+A: "30"      containment: PASS      aii-verifier: AMBIGUOUS (better: "40%")
+```
 
----
+The gate parses the answer's required type (number, year, percent, proper noun, duration…), extracts
+typed candidates from the evidence, and checks whether the answer is **bounded, present, and uniquely
+bound to the question** — deterministically.
 
-## Install & Run Locally
+## MCP tools
+
+Hosted, anonymous, rate-limited (30 calls/min per IP, 3,000 calls/day globally, 128 KB body):
+
+```
+https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp
+```
+
+| tool | what it decides | verdicts |
+|---|---|---|
+| `verify_rag_answer` | does `evidence` support `answer` to `question`? | `CERTIFIED` · `AMBIGUOUS` · `ECHO` · `ABSENT` (+ `better` span, candidates, optional SHA-256 receipt) |
+| `verify_tool_call_gate` | does the chosen tool fit the question, and is every argument grounded in the question text? | `CERTIFIED` · `WRONG_TOOL` · `UNGROUNDED` · `INVALID_ARGS` |
+| `audit_rag_batch` | up to 50 items in one call, with hash-chained receipts | per-item verdicts + summary |
+| `verify_receipt_chain` | verify a list/JSONL of SHA-256 receipts: seq order, `prev_hash` linkage, hashes | valid / first broken link |
 
 ```bash
-# Install editable zero-dependency package (Python 3.8+)
+claude mcp add --transport http aii-verifier https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp
+
+curl -s https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+        "name":"verify_rag_answer","arguments":{
+          "question":"What percentage is the middle stock band?",
+          "evidence":"Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.",
+          "answer":"30"}}}'
+# -> AMBIGUOUS, better: "40%"
+```
+
+## Measured (v0.3.3, this repo's benchmark)
+
+`python3 benchmark.py --require-floor 70` on `data/benchmark.jsonl` (22 items, 33 decoys):
+
+| metric | value |
+|---|---|
+| certified precision (gold + decoys) | **75.0%** (15 of 20 certified were right) |
+| coverage of gold answers | **68.2%** (15 of 22) |
+| decoys rejected (wrong numeral, in-note) | **84.8%** |
+| containment accepts (industry default) | 100.0% |
+| first-span baseline correct | 45.5% |
+| verdict distribution | ABSENT 3 · AMBIGUOUS 4 · CERTIFIED 15 |
+
+**The honest negative:** on a 275-item Spider set the gate lifted **0 of 275** and false-flagged 92
+correct answers. This is a **safety gate, not an accuracy lift** — it exists to stop confident wrong
+certifications.
+
+## Python quick start
+
+```bash
 pip install -e .
+python -m unittest discover -s tests -v          # 38 unit tests
+python benchmark.py --require-floor 70           # benchmark + floors
+python audit.py --demo --out /tmp/audit-demo.md  # one-page refusal audit
+python sufficiency.py eval                       # pipeline self-eval
+python receipts.py selftest                      # 3/3 tamper attacks detected
+python harness.py selftest && python onboard.py selftest
+python onboard.py check-pack
 ```
 
 ```python
-from aii_verifier import judge, verify_tool_call
+from aii_verifier.gate import judge
 
-note = "Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%."
-q = "What percentage is the middle stock band?"
-
-judge(q, note, "40").status   # "CERTIFIED"
-judge(q, note, "30").status   # "AMBIGUOUS" (containment would certify this wrongly)
-
-verify_tool_call("percent change from 480 to 612", "finance", {"kind": "percent_change", "old_value": 480, "new_value": 132}).status  # "UNGROUNDED"
+v = judge("What percentage is the middle stock band?",
+          "Low stocks are the bottom 30%, medium are the middle 40%, and high are the top 30%.",
+          "30")
+print(v.status, v.better)   # AMBIGUOUS 40%
 ```
+
+Additional tools in the repo: `audit.py` (refusal audit showing rows containment wrongly certified),
+`monitor.py` (monthly drift monitor, exits non-zero in CI on precision regression), `sufficiency.py`
+(bounded-span + head-noun CLI verifier), `receipts.py` (append-only SHA-256 hash-chained log),
+`harness.py` (event-sourced task board with exit-0 gates), `onboard.py` (provenance + retired-claim linter).
+
+## Worker parity + deploy
+
+The JavaScript worker is a port of the Python gate, verified against it case by case
+(`worker/parity_cases.json`, regenerated by `worker/parity_gen.py`):
 
 ```bash
-# CLI Verification & Audit Suite
-python -m unittest discover -s tests -v
-python benchmark.py --require-floor 70
-python audit.py --demo --out audit-demo.md
-python sufficiency.py eval
-python receipts.py selftest
-python harness.py selftest
-python onboard.py selftest
+node worker/test_local.mjs      # pass=688 fail=0  (no network)
+python3 worker/parity_gen.py    # regenerate golden cases after a rule change
+
+cd worker
+npx wrangler d1 create aii-verifier    # paste the id into wrangler.toml
+npx wrangler d1 execute aii-verifier --file=schema.sql --remote
+npx wrangler deploy
 ```
+
+No API keys, no model providers, one D1 database for the rate-limit ledger. Serves `/mcp`, `/health`,
+`/llms.txt`, `/robots.txt`, `/privacy` and a landing page.
+
+## Repo layout
+
+```
+aii_verifier/         Python reference package (gate.py, tool_gate.py, receipts_core.py, service.py, knowledge_fts5.py, persistent_memory.py)
+tests/                38 unit tests (gate + tool gate)
+data/benchmark.jsonl  22 items / 33 decoys
+benchmark.py          certified precision / coverage / decoy-rejection floors
+audit.py              refusal audit report
+monitor.py            monthly drift monitor (fails CI on precision regression)
+sufficiency.py        bounded-span + head-noun CLI verifier
+receipts.py           append-only SHA-256 hash-chained receipt log
+harness.py, onboard.py  fail-closed agent governance harness / onboarding pack
+worker/               Cloudflare Worker MCP server (src/*.js), wrangler.toml, schema.sql, parity harness
+examples/             curl + Python snippets
+```
+
+## Provenance
+
+Built for the Aii project (offline-first AI assistant). The hosted instance is also sold pay-per-use on
+the Apify Store ($2 per 1,000 checks): https://apify.com/opptunist/aii-verifier-apify-actor
+
+Apache-2.0. Bug reports with a failing-case repro are the most useful kind.

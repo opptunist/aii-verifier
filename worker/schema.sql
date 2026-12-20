@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  ip TEXT NOT NULL,
+  tool TEXT,
+  ok INTEGER,
+  ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_calls_ip_ts ON calls(ip, ts);
+CREATE INDEX IF NOT EXISTS idx_calls_ts ON calls(ts);

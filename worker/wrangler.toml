@@ -1,0 +1,16 @@
+name = "aii-verifier"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+workers_dev = true
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# Create your own D1 database and paste its id here:
+#   npx wrangler d1 create aii-verifier
+[[d1_databases]]
+binding = "DB"
+database_name = "aii-verifier"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

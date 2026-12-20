@@ -26,3 +26,8 @@ jobs:
           python harness.py selftest
           python onboard.py selftest
           python onboard.py check-pack
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Worker parity harness (JS vs Python reference)
+        run: node worker/test_local.mjs
