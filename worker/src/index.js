@@ -6,8 +6,9 @@ import { GENESIS } from "./receipts.js";
 import { evaluateRagItem, evaluateToolItem, evaluateBatch, auditReceiptInput } from "./service.js";
 import { PRIVACY_HTML, LLMS_TXT, ROBOTS_TXT, GLAMA_JSON } from "./site.js";
 import LANDING_HTML from "./landing.html";
+import { ICON_PNG_B64 } from "./icon.js";
 
-const VERSION = "0.3.3";
+const VERSION = "0.3.4";
 const SERVER_NAME = "aii-verifier";
 const PER_IP_PER_MIN = 30;
 const GLOBAL_PER_DAY = 3000;
@@ -21,78 +22,94 @@ const CORS = {
   "Access-Control-Expose-Headers": "MCP-Protocol-Version, X-Aii-RateLimit-Remaining",
 };
 
+// Read-only, deterministic, stateless: every tool is a pure function of its arguments.
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
 const TOOLS = [
   {
     name: "verify_rag_answer",
+    title: "Verify RAG answer grounding",
     description:
       "Deterministic RAG sufficiency gate: decide whether the retrieved evidence actually supports the candidate answer to the question. Returns CERTIFIED / AMBIGUOUS / ECHO / ABSENT with reason, candidates and an optional SHA-256 receipt. No LLM calls.",
+    annotations: READ_ONLY,
     inputSchema: {
       type: "object",
       properties: {
-        question: { type: "string", description: "The user question." },
-        evidence: { type: "string", description: "Retrieved passage(s) the answer should be grounded in." },
-        answer: { type: "string", description: "Candidate answer produced by the model." },
-        model_id: { type: "string", description: "Label recorded in the receipt (default mcp-anon)." },
-        gold: { description: "Optional ground-truth answer; when present the response reports gate_error / containment_error." },
-        emit_receipt: { type: "boolean", description: "Attach a SHA-256 receipt (default true)." },
-        seq: { type: "integer", description: "Receipt sequence number (default 0)." },
-        prev_hash: { type: "string", description: "Previous receipt hash (default 64 zeros)." },
+        question: { type: "string", description: "The user question, verbatim." },
+        evidence: { type: "string", description: "Retrieved passage(s) the answer should be grounded in; join multiple passages with newlines." },
+        answer: { type: "string", description: "Candidate answer produced by the model that you want checked." },
+        model_id: { type: "string", description: "Label stored in the receipt to identify the model that produced the answer (default mcp-anon)." },
+        gold: { description: "Optional ground-truth answer (string); when present the response also reports gate_error and containment_error against it." },
+        emit_receipt: { type: "boolean", description: "Attach a SHA-256 receipt to the response (default true)." },
+        seq: { type: "integer", description: "Receipt sequence number, for chaining multiple receipts (default 0)." },
+        prev_hash: { type: "string", description: "Previous receipt hash, 64 hex chars, to link this receipt to the prior one (default 64 zeros)." },
       },
       required: ["question", "evidence", "answer"],
     },
   },
   {
     name: "verify_tool_call_gate",
+    title: "Verify tool-call provenance",
     description:
       "Pre-execution tool-call provenance gate: validate that the chosen tool fits the question and every argument is grounded in the question text (WRONG_TOOL / UNGROUNDED / INVALID_ARGS / CERTIFIED). Works for the builtin tool names (date_op, check, convert, finance, base_op, prec, calc) and for arbitrary tools via numeric_keys/date_keys/literal_keys.",
+    annotations: READ_ONLY,
     inputSchema: {
       type: "object",
       properties: {
-        question: { type: "string", description: "The user request the tool call answers." },
-        tool: { type: "string", description: "Tool name the agent wants to call." },
-        args: { type: "object", description: "Arguments object for the tool call." },
-        numeric_keys: { type: "array", items: { type: "string" }, description: "Custom tool: arg keys that must be numbers present in the question." },
-        date_keys: { type: "array", items: { type: "string" }, description: "Custom tool: arg keys that must be ISO dates present in the question." },
-        literal_keys: { type: "array", items: { type: "string" }, description: "Custom tool: arg keys whose string values must appear in the question." },
-        model_id: { type: "string" },
-        emit_receipt: { type: "boolean" },
+        question: { type: "string", description: "The user request the tool call is meant to answer, verbatim." },
+        tool: { type: "string", description: "Tool name the agent wants to call (builtin name, or any custom name when the *_keys lists are given)." },
+        args: { type: "object", description: "Arguments object the agent intends to pass to the tool, exactly as it would be called." },
+        numeric_keys: { type: "array", items: { type: "string" }, description: "Custom tool: argument keys whose numeric value must appear in the question text." },
+        date_keys: { type: "array", items: { type: "string" }, description: "Custom tool: argument keys whose ISO date (YYYY-MM-DD) must appear in the question text." },
+        literal_keys: { type: "array", items: { type: "string" }, description: "Custom tool: argument keys whose string value must appear in the question text." },
+        model_id: { type: "string", description: "Label stored in the receipt to identify the agent or model that proposed the call (default mcp-anon)." },
+        emit_receipt: { type: "boolean", description: "Attach a SHA-256 receipt to the response (default true)." },
       },
       required: ["question", "tool", "args"],
     },
   },
   {
     name: "audit_rag_batch",
+    title: "Batch-audit RAG answers and tool calls",
     description:
       "Run verify_rag_answer / verify_tool_call_gate over a batch of up to 50 items in one call and return per-item verdicts, a summary and a hash-chained receipt list.",
+    annotations: READ_ONLY,
     inputSchema: {
       type: "object",
       properties: {
         items: {
           type: "array",
           maxItems: MAX_BATCH,
+          description: "Up to 50 items. An item with evidence+answer runs the RAG gate; an item with tool+args runs the tool-call gate.",
           items: {
             type: "object",
             properties: {
-              question: { type: "string" }, evidence: { type: "string" }, answer: { type: "string" },
-              tool: { type: "string" }, args: { type: "object" }, gold: {},
+              question: { type: "string", description: "User question or request for this item." },
+              evidence: { type: "string", description: "Retrieved passages for this item (RAG items only)." },
+              answer: { type: "string", description: "Candidate model answer to check (RAG items only)." },
+              tool: { type: "string", description: "Tool name proposed by the agent (tool-call items only)." },
+              args: { type: "object", description: "Arguments object proposed for the tool call (tool-call items only)." },
+              gold: { description: "Optional ground-truth answer for this item (string)." },
             },
           },
         },
-        model_id: { type: "string" },
-        emit_receipts: { type: "boolean" },
+        model_id: { type: "string", description: "Label stored in the receipts to identify the model or agent (default mcp-anon)." },
+        emit_receipts: { type: "boolean", description: "Return a hash-chained receipt per item (default true)." },
       },
       required: ["items"],
     },
   },
   {
     name: "verify_receipt_chain",
+    title: "Verify SHA-256 receipt chain",
     description:
       "Cryptographically verify a list of SHA-256 receipt objects (or a JSONL string of them): seq order, prev_hash linkage, timestamp, hashes and the record hash itself.",
+    annotations: READ_ONLY,
     inputSchema: {
       type: "object",
       properties: {
-        records: { description: "Array of receipt objects, or a JSONL string of receipts." },
-        jsonl: { type: "string", description: "Alternative: newline-delimited JSON receipts." },
+        records: { description: "Array of receipt objects (or a JSONL string of receipts) in chain order, earliest first." },
+        jsonl: { type: "string", description: "Alternative to records: newline-delimited JSON receipts, one receipt per line." },
       },
     },
   },
@@ -250,6 +267,10 @@ export default {
       if (url.pathname === "/llms.txt") return plain(LLMS_TXT);
       if (url.pathname === "/robots.txt") return plain(ROBOTS_TXT);
       if (url.pathname === "/.well-known/glama.json") return json(GLAMA_JSON);
+      if (url.pathname === "/icon.png") {
+        const bin = Uint8Array.from(atob(ICON_PNG_B64), (c) => c.charCodeAt(0));
+        return new Response(bin, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
+      }
       if (url.pathname === "/mcp") return json({ ok: false, error: "use POST /mcp (streamable HTTP, JSON responses)" }, 405, { Allow: "POST" });
       return json({ ok: false, error: "not found" }, 404);
     }
