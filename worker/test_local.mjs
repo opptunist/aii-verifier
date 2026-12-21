@@ -154,5 +154,35 @@ r = await call("/mcp", { method: "POST", body: rpc("ping", {}) });
 check("mcp.ratelimit.429", r.status === 429 && r.body.error?.code === -32000 && /rate limited/.test(r.body.error?.message), JSON.stringify(r.body));
 check("mcp.ledger.rows", rows.length >= 8, `rows=${rows.length}`);
 
+// --- docs/annotation gate (mcptry tool-quality + complete-listing signals) ---
+{
+  // separate IP: the rate-limit section above exhausts 203.0.113.7
+  const docsReq = new Request("https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp", {
+    method: "POST",
+    headers: { "CF-Connecting-IP": "203.0.113.99", "content-type": "application/json" },
+    body: rpc("tools/list", {}),
+  });
+  const res = await worker.fetch(docsReq, env).then((x) => x.json());
+  const tools = res?.result?.tools || [];
+  const missing = [];
+  const walk = (schema, path) => {
+    for (const [k, v] of Object.entries(schema?.properties || {})) {
+      if (!v || typeof v !== "object" || !v.description || v.description.length < 8) missing.push(path + k);
+      if (v?.items?.properties) walk(v.items, `${path}${k}[]`);
+      if (v?.properties) walk(v, `${path}${k}.`);
+    }
+  };
+  for (const t of tools) {
+    if (!t.title) missing.push(`${t.name}.title`);
+    if (t.annotations?.readOnlyHint !== true || t.annotations?.destructiveHint !== false || t.annotations?.openWorldHint !== false) missing.push(`${t.name}.annotations`);
+    walk(t.inputSchema, `${t.name}.`);
+  }
+  check("docs.all_args_described", missing.length === 0, `missing=${JSON.stringify(missing)}`);
+  check("docs.tool_count", tools.length === 4, String(tools.length));
+  const ic = await worker.fetch(new Request("https://aii-verifier-mcp.theopp-tunist.workers.dev/icon.png"), env);
+  const buf = new Uint8Array(await ic.arrayBuffer());
+  check("icon.route", ic.status === 200 && ic.headers.get("content-type") === "image/png" && buf.length > 1000 && buf[0] === 0x89 && buf[1] === 0x50, `status=${ic.status} ct=${ic.headers.get("content-type")} bytes=${buf.length}`);
+}
+
 console.log(`pass=${pass} fail=${fail}`);
 if (fail) { console.log(fails.slice(0, 40).join("\n")); process.exit(1); }
