@@ -1,0 +1,48 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.opptunist/aii-verifier",
+  "title": "Aii-Verifier \u2014 RAG Grounding & Tool-Call Gate",
+  "description": "Deterministic RAG grounding + agent tool-call provenance gate, zero LLM calls, SHA-256 receipts.",
+  "version": "0.3.4",
+  "websiteUrl": "https://aii-verifier-mcp.theopp-tunist.workers.dev/",
+  "repository": {
+    "url": "https://github.com/opptunist/aii-verifier",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://aii-verifier-mcp.theopp-tunist.workers.dev/mcp"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://opptunist--aii-verifier-apify-actor.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token as a Bearer value. Create one at https://console.apify.com/settings/integrations (an actor-scoped or personal token both work).",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {apify_token}"
+        }
+      ],
+      "variables": {
+        "apify_token": {
+          "description": "Your Apify API token (from https://console.apify.com/settings/integrations)",
+          "isRequired": true,
+          "isSecret": true
+        }
+      }
+    }
+  ],
+  "icons": [
+    {
+      "src": "https://aii-verifier-mcp.theopp-tunist.workers.dev/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "256x256"
+      ],
+      "theme": "dark"
+    }
+  ]
+}
